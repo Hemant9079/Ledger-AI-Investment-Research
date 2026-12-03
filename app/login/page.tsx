@@ -15,21 +15,33 @@ export default function LoginPage() {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState("");
 
-  const handleLogin = (e: FormEvent) => {
+  const handleLogin = async (e: FormEvent) => {
     e.preventDefault();
     setError("");
-    if (!email) {
-      setError("Please enter your email.");
+    if (!email || !password) {
+      setError("Please enter both email and password.");
       return;
     }
     setIsLoading(true);
-    // Simulate a brief async login
-    setTimeout(() => {
-      const displayName = name.trim() || email.split("@")[0];
-      auth.login(displayName, email);
+    try {
+      const res = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: email.trim(), password }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data?.error ?? "Invalid email or password.");
+        setIsLoading(false);
+        return;
+      }
+      auth.login(data.user.name, data.user.email, data.user.id);
       auth.resetGuestCount();
       router.push("/");
-    }, 600);
+    } catch {
+      setError("Network error. Please try again.");
+      setIsLoading(false);
+    }
   };
 
   return (

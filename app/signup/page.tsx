@@ -16,17 +16,19 @@ export default function SignupPage() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<"social" | "email">("social");
+  const [activeTab, setActiveTab] = useState<"social" | "email">("email");
   const [agreed, setAgreed] = useState(false);
+  const [error, setError] = useState("");
   const [step, setStep] = useState<"form" | "success">("form");
 
-  function finishSignup(resolvedName: string, resolvedEmail: string) {
-    auth.login(resolvedName || resolvedEmail.split("@")[0], resolvedEmail);
+  function finishSignup(resolvedName: string, resolvedEmail: string, id?: string) {
+    auth.login(resolvedName || resolvedEmail.split("@")[0], resolvedEmail, id);
     auth.resetGuestCount();
     setTimeout(() => router.push("/"), 1200);
   }
 
   const handleSocialSignup = (provider: string) => {
+    setError("");
     setIsLoading(provider);
     setTimeout(() => {
       setIsLoading(null);
@@ -35,15 +37,41 @@ export default function SignupPage() {
     }, 2000);
   };
 
-  const handleEmailSignup = (e: React.FormEvent) => {
+  const handleEmailSignup = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (password !== confirmPassword) return;
+    setError("");
+    if (password !== confirmPassword) {
+      setError("Passwords don't match.");
+      return;
+    }
+    if (password.length < 6) {
+      setError("Password must be at least 6 characters.");
+      return;
+    }
     setIsLoading("email");
-    setTimeout(() => {
+    try {
+      const res = await fetch("/api/auth/signup", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: name.trim(),
+          email: email.trim(),
+          password,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data?.error ?? "Failed to create account.");
+        setIsLoading(null);
+        return;
+      }
       setIsLoading(null);
       setStep("success");
-      finishSignup(name, email);
-    }, 2000);
+      finishSignup(data.user.name, data.user.email, data.user.id);
+    } catch {
+      setError("Network error. Please try again.");
+      setIsLoading(null);
+    }
   };
 
   const passwordStrength = (() => {
@@ -250,6 +278,11 @@ export default function SignupPage() {
                     onSubmit={handleEmailSignup}
                     className="space-y-4"
                   >
+                    {error && (
+                      <div className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-3 font-mono text-xs text-red-400">
+                        {error}
+                      </div>
+                    )}
                     <div>
                       <label className="mb-2 block font-mono text-[11px] uppercase tracking-widest" style={{ color: "rgba(156,163,175,0.7)" }}>
                         Full name

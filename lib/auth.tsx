@@ -6,6 +6,7 @@ const USER_KEY = "ledger_user";
 const GUEST_COUNT_KEY = "ledger_guest_count";
 
 export interface LedgerUser {
+  id?: string;
   name: string;
   email: string;
   loggedIn: boolean;
@@ -14,8 +15,8 @@ export interface LedgerUser {
 interface AuthContextValue {
   user: LedgerUser | null;
   isLoggedIn: boolean;
-  login: (name: string, email: string) => void;
-  logout: () => void;
+  login: (name: string, email: string, id?: string) => void;
+  logout: () => Promise<void>;
   incrementGuestCount: () => void;
   getGuestCount: () => number;
   resetGuestCount: () => void;
@@ -28,6 +29,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [hydrated, setHydrated] = useState(false);
 
   useEffect(() => {
+    let active = true;
+
+    // 1. Instant hydration from localStorage cache
     if (typeof window !== "undefined") {
       try {
         const raw = localStorage.getItem(USER_KEY);
@@ -40,21 +44,57 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
     }
     setHydrated(true);
+
+    // 2. Verify/sync with MongoDB-backed server session
+    fetch("/api/auth/me", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!active || !data) return;
+        if (data.user) {
+          const synced: LedgerUser = {
+            id: data.user.id,
+            name: data.user.name,
+            email: data.user.email,
+            loggedIn: true,
+          };
+          setUser(synced);
+          if (typeof window !== "undefined") {
+            localStorage.setItem(USER_KEY, JSON.stringify(synced));
+          }
+        }
+      })
+      .catch(() => {
+        // ignore network errors during background sync
+      });
+
+    return () => {
+      active = false;
+    };
   }, []);
 
-  const login = useCallback((name: string, email: string) => {
-    const newUser: LedgerUser = { name: name || email.split("@")[0], email, loggedIn: true };
+  const login = useCallback((name: string, email: string, id?: string) => {
+    const newUser: LedgerUser = {
+      id,
+      name: name || email.split("@")[0],
+      email,
+      loggedIn: true,
+    };
     if (typeof window !== "undefined") {
       localStorage.setItem(USER_KEY, JSON.stringify(newUser));
     }
     setUser(newUser);
   }, []);
 
-  const logout = useCallback(() => {
+  const logout = useCallback(async () => {
     if (typeof window !== "undefined") {
       localStorage.removeItem(USER_KEY);
     }
     setUser(null);
+    try {
+      await fetch("/api/auth/logout", { method: "POST" });
+    } catch {
+      // ignore network error on logout
+    }
   }, []);
 
   const getGuestCount = useCallback((): number => {
