@@ -87,6 +87,12 @@
     - name: Set Nagios web admin password
       command: "htpasswd -b -c /usr/local/nagios/etc/htpasswd.users {{ nagios_admin_user }} {{ nagios_admin_password }}"
 
+    - name: Authorize admin user in Nagios cgi.cfg
+      replace:
+        path: /usr/local/nagios/etc/cgi.cfg
+        regexp: '\bnagiosadmin\b'
+        replace: "nagiosadmin,{{ nagios_admin_user }}"
+
     - name: Download Nagios Plugins source
       get_url:
         url: "https://github.com/nagios-plugins/nagios-plugins/releases/download/release-{{ nagios_plugins_version }}/nagios-plugins-{{ nagios_plugins_version }}.tar.gz"
